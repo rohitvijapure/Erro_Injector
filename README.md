@@ -208,6 +208,70 @@ Startup Order Matters
 3. Start the SRT source (it connects to the tool's input port)
 If the output SRT listener isn't ready when the tool starts, sender_init will fail with an SRT connect error.
 
+**Layer 1: Application-Level (Error Injector)**
+
+TS-aware corruption (PID dropping, payload corruption, CC errors from packet drops)
+These simulate content/encoding problems
+
+**Layer 2: Network-Level (tc netem)**
+
+Packet loss, delay, jitter, reordering, duplication
+These simulate bad network conditions
+Example: Combined Pipeline
+[Source] ──SRT──→ [Error Injector] ──SRT──→ [tc netem on interface] ──→ [Receiver]
+                  Corrupts content          Degrades the network
+Step 1: Run the error injector (corrupt payload, drop PIDs):
+
+```bash
+./error-injector \
+  --input-type srt \
+  --input-port 9000 \
+  --srt-mode listener \
+  --output-type srt \
+  --output-addr 10.0.0.5 \
+  --output-port 9001 \
+  --corrupt 10 \
+  --drop-pid 256
+```
+
+Step 2: Add network impairment on the output interface:
+
+```bash
+sudo tc qdisc add dev eth0 root netem \
+  loss 5% \
+  delay 100ms 20ms \
+  reorder 2% \
+  duplicate 1%
+```
+This means the receiver gets:
+
+Corrupted TS payload (from the tool)
+Nullified PIDs (from the tool)
+Plus 5% packet loss, 100ms delay with 20ms jitter, 2% reordering, 1% duplication (from netem)
+What SRT Does With This
+On the output SRT session between the tool and the receiver:
+
+SRT's ARQ will attempt to recover the netem-induced losses via retransmission
+SRT will buffer to absorb the netem-induced jitter
+But the content-level corruption from the error injector is permanent — SRT faithfully delivers the corrupted bytes
+So the receiver sees:
+
+Some recovered packets (SRT fixed the network loss) but with corrupted content
+Some unrecoverable packets (if netem loss exceeds SRT's latency budget)
+Nullified PIDs regardless
+Useful Test Scenarios
+Goal	Error Injector	tc netem
+Test decoder with bad TS content	--corrupt 15 --drop-pid 256	none
+Test SRT recovery under loss	none	loss 10% delay 80ms
+Test both simultaneously	--drop-count 50 --corrupt 5	loss 3% delay 50ms 10ms
+Worst-case stress test	--drop-percent 20 --corrupt 30	loss 15% delay 200ms 50ms
+Removing netem When Done
+sudo tc qdisc del dev eth0 root
+
+**One Caution**
+If the SRT output uses the same interface where you apply netem, the netem impairment also affects SRT's retransmission packets, making recovery harder. This is realistic (it simulates a truly bad link), but be aware that aggressive netem settings combined with error injection can make the stream completely unviewable.
+
+
 ### CLI Options
 
 ```
