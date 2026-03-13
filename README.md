@@ -119,6 +119,94 @@ This copies the `error-injector` binary to `/usr/local/bin/`.
   --delay-period 30 \
   --delay-burst 10
 ```
+For SRT unicast streams, the tool supports both listener and caller modes. Here's how the SRT flow works:
+
+**SRT Input (Receiving)**
+The tool can act as an SRT listener (waits for the source to connect) or an SRT caller (connects to a remote SRT listener).
+
+**SRT Output (Sending)**
+The output SRT always operates as a caller — it connects to a remote SRT listener (e.g., a player, decoder, or another SRT relay).
+
+Example: SRT In → SRT Out with Error Injection
+Scenario: Source pushes SRT to the tool on port 9000, tool pushes SRT out to a receiver at 10.0.0.5:9001.
+
+```bash
+./error-injector \
+  --input-type srt \
+  --input-port 9000 \
+  --srt-mode listener \
+  --srt-latency 200 \
+  --output-type srt \
+  --output-addr 10.0.0.5 \
+  --output-port 9001 \
+  --drop-count 50 \
+  --corrupt 10 \
+  --drop-pid 256
+```
+
+What happens:
+
+The tool listens for an SRT caller on port 9000
+Once the source connects, packets flow in
+Error injection applies (drop 50 pkt/s, corrupt 10% of bytes, nullify PID 256)
+The tool connects as an SRT caller to 10.0.0.5:9001 and pushes the modified stream
+
+**SRT In as Caller**
+
+If the source is an SRT listener (e.g., an encoder listening on port 8000 at 10.0.0.1), use caller mode:
+
+```bash
+./error-injector \
+  --input-type srt \
+  --input-addr 10.0.0.1 \
+  --input-port 8000 \
+  --srt-mode caller \
+  --output-type srt \
+  --output-addr 10.0.0.5 \
+  --output-port 9001 \
+  --drop-percent 25
+```
+
+**Mixed: SRT In → UDP/Multicast Out**
+
+
+```bash
+./error-injector \
+  --input-type srt \
+  --input-port 9000 \
+  --srt-mode listener \
+  --output-type multicast \
+  --output-addr 239.1.1.100 \
+  --output-port 5000 \
+  --output-iface eth0 \
+  --delay 5 --delay-period 30 --delay-burst 10
+```
+
+**Mixed: UDP/Multicast In → SRT Out**
+
+
+```bash
+./error-injector \
+  --input-type multicast \
+  --input-addr 239.1.1.212 \
+  --input-port 5724 \
+  --input-iface eth0 \
+  --output-type srt \
+  --output-addr 10.0.0.5 \
+  --output-port 9001 \
+  --corrupt 15
+```
+
+**Key Points**
+--srt-latency controls the SRT buffer in milliseconds (default 120). Increase for lossy networks (e.g., --srt-latency 500).
+The SRT output destination (--output-addr) must be running an SRT listener that the tool can connect to. The tool always dials out for output.
+For SRT input in listener mode, --input-addr is not needed — the tool binds to 0.0.0.0 on the specified port.
+You can change error injection parameters live at the > prompt while SRT streams are flowing.
+Startup Order Matters
+1. Start the SRT output receiver first (the listener at 10.0.0.5:9001)
+2. Start error-injector (it will connect to the output, then wait for input)
+3. Start the SRT source (it connects to the tool's input port)
+If the output SRT listener isn't ready when the tool starts, sender_init will fail with an SRT connect error.
 
 ### CLI Options
 
