@@ -208,6 +208,7 @@ Startup Order Matters
 3. Start the SRT source (it connects to the tool's input port)
 If the output SRT listener isn't ready when the tool starts, sender_init will fail with an SRT connect error.
 
+**Two layers of impairment**
 **Layer 1: Application-Level (Error Injector)**
 
 TS-aware corruption (PID dropping, payload corruption, CC errors from packet drops)
