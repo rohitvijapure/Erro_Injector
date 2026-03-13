@@ -24,6 +24,15 @@ A Linux command-line tool for injecting errors into live network streams (SRT, U
 sudo apt update
 sudo apt install build-essential pkg-config libsrt-dev
 
+Note: try following if you see install error for above.
+sudo apt install build-essential pkg-config libsrt-openssl-dev
+pkg-config --cflags --libs srt
+sudo apt install libssl-dev
+pkg-config --cflags --libs srt
+pkg-config --cflags --libs openssl
+sudo apt install build-essential pkg-config libsrt-openssl-dev libssl-dev
+
+
 # RHEL / CentOS / Fedora
 sudo dnf install gcc make pkgconfig srt-devel
 ```
